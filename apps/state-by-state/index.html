@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f2">
+  <meta name="description" content="Fit all 50 U.S. states or all 64 Bangladesh districts onto a borderless map, one piece at a time.">
+  <title>State by State — U.S. Map Puzzle</title>
+  <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="assets/states.js" defer></script>
+  <script src="assets/bangladesh.js" defer></script>
+  <script src="maps.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1.2.8-1.5 1.1-1.5 2.5m0 3h.01"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1.9 6.1M4 5v6h6"/></symbol>
+    <symbol id="i-hint" viewBox="0 0 24 24"><path d="M8.5 16c0-1.1-.5-1.7-1.3-2.5a6.5 6.5 0 1 1 9.6 0c-.8.8-1.3 1.4-1.3 2.5m-7 2h7m-6 3h5"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-2.5 6 2.5 6-2.5v14l-6 2.5-6-2.5L3 20V6Zm6-2.5v14m6-11.5v14"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4m-9.5-12v5m-2.5-2.5h5"/></symbol>
+    <symbol id="i-pieces" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6" height="6" rx="1.3"/><rect x="14.5" y="3.5" width="6" height="6" rx="1.3"/><rect x="3.5" y="14.5" width="6" height="6" rx="1.3"/><rect x="14.5" y="14.5" width="6" height="6" rx="1.3"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01m6 0h.01M9 12h.01m6 0h.01M9 19h.01m6 0h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><img src="assets/mark.svg" alt="" width="39" height="39"><span>State by State</span></div>
+      <nav class="map-picker" aria-label="Choose puzzle map">
+        <a href="#united-states" aria-current="page">United States</a>
+        <a href="#bangladesh">Bangladesh</a>
+      </nav>
+      <div class="header-actions">
+        <button id="help" type="button" class="button button-plain"><svg class="icon"><use href="#i-help"/></svg>How to play</button>
+        <button id="restart" type="button" class="button button-border"><svg class="icon"><use href="#i-reset"/></svg>Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="intro" aria-labelledby="game-title">
+      <div>
+        <h1 id="game-title"><b id="title-text">Fit the States</b><span>.</span></h1>
+        <p id="game-summary">One piece at a time. Find where all 50 states fit on a borderless map.</p>
+      </div>
+      <section class="progress-card" aria-labelledby="progress-label">
+        <div class="progress-line">
+          <span id="progress-label">States placed</span>
+          <span class="progress-number"><strong id="placed-count">0</strong><span id="total-count"> / 50</span></span>
+        </div>
+        <progress id="progress-meter" value="0" max="50" aria-labelledby="progress-label">0 of 50</progress>
+      </section>
+    </section>
+
+    <div class="game-layout">
+      <section class="board panel" aria-labelledby="board-title">
+        <header class="board-header">
+          <div class="panel-heading"><svg class="icon"><use href="#i-map"/></svg><h2 id="board-title">U.S. puzzle map</h2></div>
+          <div class="board-actions">
+            <button id="names" type="button" class="button button-border zoom-button" aria-haspopup="dialog" disabled><svg class="icon"><use href="#i-list"/></svg><span>Names</span></button>
+            <button id="zoom" type="button" class="button button-border zoom-button" aria-pressed="false"><svg class="icon"><use href="#i-zoom"/></svg><span>Zoom Northeast</span></button>
+          </div>
+        </header>
+        <div class="map-frame">
+          <div class="compass" aria-hidden="true">
+            <span>N</span>
+            <svg viewBox="0 0 50 50">
+              <circle cx="25" cy="25" r="16" fill="none" stroke="currentColor" stroke-opacity=".46"/>
+              <path d="M25 2 29 21 48 25 29 29 25 48 21 29 2 25 21 21Z" fill="#fafbf6" stroke="currentColor"/>
+              <path d="M25 2v23h23l-19-4Z M25 48V25H2l19 4Z" fill="currentColor"/>
+            </svg>
+          </div>
+          <p id="keyboard-guide" class="sr-only">Use the arrow keys to move the map cursor. Hold Shift for smaller steps. Press Enter or Space to place the current piece, or Escape to return to the piece.</p>
+          <svg id="map" class="map" viewBox="0 -4 975 628" role="group" aria-label="Borderless U.S. puzzle board" aria-describedby="keyboard-guide" tabindex="0">
+            <defs><clipPath id="map-window"><rect id="window-rect" x="0" y="-4" width="975" height="628"/></clipPath></defs>
+            <g clip-path="url(#map-window)" aria-hidden="true">
+              <g id="insets">
+                <rect x="4" y="479" width="200" height="131" rx="9"/>
+                <rect x="210" y="516" width="134" height="94" rx="9"/>
+              </g>
+              <path id="coastline"/>
+              <g id="map-shapes"></g>
+              <g id="map-labels" class="map-labels"></g>
+              <g id="map-hint" hidden><circle r="10"/><circle r="4"/></g>
+              <g id="map-focus" class="map-cursor"><circle r="8"/><path d="M-13 0H-5 M5 0H13 M0-13V-5 M0 5V13"/></g>
+              <g id="map-callout" class="map-callout" hidden><line/><circle r="3"/><rect height="25" rx="6"/><text text-anchor="middle" dominant-baseline="central"/></g>
+            </g>
+          </svg>
+        </div>
+        <footer class="board-footer">
+          <div class="board-status"><span id="status-icon" class="status-icon"><svg class="icon"><use href="#i-info"/></svg></span><p id="board-status" role="status" aria-live="polite">Drag your piece onto the map or tap its location.</p></div>
+          <button id="hint" type="button" class="button hint-button"><svg class="icon"><use href="#i-hint"/></svg>Hint</button>
+        </footer>
+      </section>
+
+      <section class="current-card panel" aria-labelledby="tray-title">
+        <header class="tray-header">
+          <div class="tray-icon"><svg class="icon"><use href="#i-pieces"/></svg></div>
+          <div><h2 id="tray-title">Current piece</h2><p id="remaining-count">50 left to place</p></div>
+        </header>
+        <div class="piece-holder" id="pieces"></div>
+      </section>
+      <aside class="phase-card panel" aria-labelledby="phases-title">
+        <h2 id="phases-title">Puzzle phases</h2>
+        <ol id="phases" class="phase-list"></ol>
+      </aside>
+    </div>
+
+    <footer class="page-footer">
+      <p>Go at your own pace. Your progress saves on this browser.</p>
+      <a id="map-source" href="https://github.com/topojson/us-atlas">Map data by U.S. Atlas</a>
+    </footer>
+  </main>
+
+  <div id="drag-preview" class="drag-preview" hidden aria-hidden="true"><svg id="drag-svg" preserveAspectRatio="none"><path id="drag-shape"/></svg><span id="drag-name"></span></div>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <form method="dialog">
+      <button class="button icon-button dialog-close" value="close" aria-label="Close instructions"><svg class="icon"><use href="#i-close"/></svg></button>
+      <div class="dialog-mark"><svg class="icon"><use href="#i-help"/></svg></div>
+      <h2 id="help-title">How to play</h2>
+      <p>Find each piece on a map without internal borders. Its name appears when it fits, and the next piece unlocks. You can retry any missed drop.</p>
+      <ul>
+        <li><strong>Mouse or touch.</strong> Drag the piece near its position to snap it into place, or click or tap its location on the map.</li>
+        <li><strong>Keyboard.</strong> Press Enter on the piece to focus the map. Use the arrow keys to move the cursor, hold Shift for smaller steps, and press Enter or Space to place it.</li>
+        <li><strong>Need a closer look?</strong> Use the zoom or ask for a hint. Hover or tap a marker to see the full name, or use <strong>Names</strong> to find any piece you’ve placed.</li>
+      </ul>
+      <div class="dialog-actions"><button class="button button-primary" value="close">Play</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="names-dialog" aria-labelledby="names-title">
+    <form method="dialog">
+      <button class="button icon-button dialog-close" value="close" aria-label="Close placed names"><svg class="icon"><use href="#i-close"/></svg></button>
+      <h2 id="names-title">Placed states</h2>
+      <p>Select a name to find it on the map.</p>
+      <ul id="placed-names" class="placed-names"></ul>
+    </form>
+  </dialog>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <form method="dialog">
+      <h2 id="reset-title">Start over?</h2>
+      <p id="reset-description">This clears your saved placements and draws a new order for each phase.</p>
+      <div class="dialog-actions">
+        <button class="button button-border" value="cancel" autofocus>Keep playing</button>
+        <button class="button button-primary" value="reset">Reset puzzle</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="win-dialog" aria-labelledby="win-title">
+    <form method="dialog">
+      <div class="dialog-mark success-mark"><svg class="icon"><use href="#i-check"/></svg></div>
+      <h2 id="win-title">All 50 states fit!</h2>
+      <p id="win-description">You completed the United States map.</p>
+      <div class="dialog-actions">
+        <button class="button button-border" value="map" autofocus>View map</button>
+        <button class="button button-primary" value="again">Play again</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

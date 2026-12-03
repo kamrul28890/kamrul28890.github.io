@@ -1,0 +1,11 @@
+Bangladesh district boundaries (ADM2, representing 2020)
+Bangladesh Bureau of Statistics (BBS) and UN OCHA Regional Office for Asia and the Pacific
+Redistributed by geoBoundaries
+https://www.geoboundaries.org/api/current/gbOpen/BGD/ADM2/
+https://data.humdata.org/dataset/administrative-boundaries-of-bangladesh-as-of-2015
+
+Creative Commons Attribution 3.0 Intergovernmental Organizations (CC BY 3.0 IGO)
+https://creativecommons.org/licenses/by/3.0/igo/
+
+Adaptations for this puzzle include projection, joint boundary simplification,
+English display-name normalization, and generation of a dissolved exterior outline.
