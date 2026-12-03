@@ -725,6 +725,10 @@ h1, h2, h3, h4, h5 {
 /* ═══════════════════════════════════════════════════
    PROJECTS PAGE
 ═══════════════════════════════════════════════════ */
+.project-jump { margin-top: 1rem; }
+.project-collection, .project-collection section { scroll-margin-top: calc(var(--nav-h) + 1rem); }
+.project-collection { margin-bottom: 3rem; }
+.project-collection section + section { margin-top: 1.8rem; }
 .projects-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
 .project-full-card {
   background: var(--surface); border: 1px solid var(--border);
