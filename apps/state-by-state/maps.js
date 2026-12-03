@@ -25,7 +25,7 @@ const puzzleMaps = {
     outline: window.usOutline,
     fullView: [0, -4, 975, 628],
     closeup: [748, 31, 223, 263],
-    zoomTitle: "Zoom Northeast",
+    closeupTitle: "Northeast",
     insets: true,
     storageKey: "state-by-state:v2",
     legacyStorageKey: "state-by-state:v1",
@@ -44,7 +44,7 @@ const puzzleMaps = {
     outline: window.bdOutline,
     fullView: [0, 0, 483, 647],
     closeup: [143, 222, 219, 234],
-    zoomTitle: "Zoom Central",
+    closeupTitle: "Central",
     insets: false,
     storageKey: "state-by-state:bangladesh:v1",
     sourceName: "geoBoundaries · BBS and OCHA",
@@ -89,7 +89,6 @@ function loadPuzzleMap(code) {
         ...data,
         title,
         boardTitle: title + " puzzle map",
-        zoomTitle: "Zoom map",
         storageKey: "state-by-state:world:" + code + ":v1",
       });
       puzzleMaps[code] = config;

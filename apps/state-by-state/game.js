@@ -30,7 +30,9 @@ const namesDialog = byId("names-dialog");
 const holder = byId("pieces");
 const status = byId("board-status");
 const meter = byId("progress-meter");
-const zoomButton = byId("zoom");
+const zoomPreset = byId("zoom-preset");
+const layerSelector = byId("map-layer");
+const satelliteTexture = byId("satellite-texture");
 const hintButton = byId("hint");
 const winDialog = byId("win-dialog");
 const resetDialog = byId("reset-dialog");
@@ -44,9 +46,9 @@ const playButton = byId("play-country");
 const initialMessage = "Drag your piece onto the map or tap its location.";
 
 let cursor;
-let zoomed = false;
-let customZoom = null;
-let pickingZoom = false;
+let assistedView = false;
+let overlayFrame;
+let layerRequest = 0;
 let drag = null;
 let suppressPointerClick = false;
 let hintPoint = null;
@@ -63,6 +65,12 @@ let hoveredNameId = null;
 let inlineNames = new Set();
 let mapRequest = 0;
 let loadingCode = null;
+
+const navigation = createMapNavigation(board, byId("window-rect"), {
+  in: byId("zoom-in"),
+  out: byId("zoom-out"),
+  fit: byId("fit-map"),
+}, viewChanged, () => Boolean(drag));
 
 function shuffled(ids) {
   const result = [...ids];
@@ -131,6 +139,7 @@ function buildBoard() {
   geometry.clear();
   slots.replaceChildren();
   byId("coastline").setAttribute("d", puzzle.outline);
+  byId("land-outline").setAttribute("d", puzzle.outline);
   for (const state of puzzle.pieces) {
     const path = svgElement("path", {
       d: state.path,
@@ -236,7 +245,7 @@ function clearHint() {
 }
 
 function activeView() {
-  return zoomed ? customZoom ?? puzzle.closeup : puzzle.fullView;
+  return navigation.view;
 }
 
 function inView(point, view = activeView()) {
@@ -257,32 +266,50 @@ function updateMarkers() {
   }
 }
 
-function setZoom(value, point, magnification = 2.8) {
-  pickingZoom = false;
-  board.classList.remove("picking-zoom");
-  zoomed = value;
-  customZoom = null;
-  if (value && !puzzle.closeup) {
-    const [left, top, width, height] = puzzle.fullView;
-    const zoomWidth = width / magnification;
-    const zoomHeight = height / magnification;
-    customZoom = [
-      Math.max(left, Math.min(left + width - zoomWidth, point.x - zoomWidth / 2)),
-      Math.max(top, Math.min(top + height - zoomHeight, point.y - zoomHeight / 2)),
-      zoomWidth, zoomHeight,
-    ];
+function viewChanged(manual) {
+  if (manual) {
+    assistedView = false;
+    hoveredNameId = null;
   }
-  const view = activeView();
-  board.setAttribute("viewBox", view.join(" "));
-  for (const [index, attr] of ["x", "y", "width", "height"].entries()) {
-    byId("window-rect").setAttribute(attr, view[index]);
+  if (!cursor || !inView(cursor)) {
+    const [x, y, width, height] = activeView();
+    cursor = new DOMPoint(x + width / 2, y + height / 2);
   }
-  board.classList.toggle("is-zoomed", value);
-  zoomButton.setAttribute("aria-pressed", String(value));
-  zoomButton.querySelector("span").textContent = value ? "Full map" : puzzle.zoomTitle;
-  const [x, y, width, height] = view;
-  cursor = new DOMPoint(x + width / 2, y + height / 2);
-  refreshMapOverlays();
+  if (overlayFrame !== undefined) return;
+  overlayFrame = requestAnimationFrame(() => {
+    overlayFrame = undefined;
+    refreshMapOverlays();
+  });
+}
+
+async function showMapLayer() {
+  const request = ++layerRequest;
+  const credit = byId("satellite-credit");
+  satelliteTexture.setAttribute("hidden", "");
+  satelliteTexture.removeAttribute("href");
+  board.classList.remove("satellite-on");
+  credit.hidden = true;
+  if (layerSelector.value !== "satellite") return;
+
+  const image = new Image();
+  image.src = "assets/satellite/" + mapCode + ".webp";
+  try {
+    await image.decode();
+  } catch {
+    if (request === layerRequest) {
+      layerSelector.value = "plain";
+      announce("Satellite imagery didn’t load. Select Satellite to try again.");
+    }
+    return;
+  }
+  if (request !== layerRequest) return;
+  for (const [index, attribute] of ["x", "y", "width", "height"].entries()) {
+    satelliteTexture.setAttribute(attribute, puzzle.fullView[index]);
+  }
+  satelliteTexture.setAttribute("href", image.src);
+  satelliteTexture.removeAttribute("hidden");
+  board.classList.add("satellite-on");
+  credit.hidden = false;
 }
 
 function screenPoint(event) {
@@ -412,13 +439,6 @@ function showPlacedName(id) {
 }
 
 function tryBoardPoint(point, input) {
-  if (pickingZoom) {
-    if (point) {
-      setZoom(true, point);
-      announce("Close-up view. Switch back for the full map.");
-    }
-    return;
-  }
   // A click inside an already placed piece inspects it. The drag gesture
   // always follows the snap region, even when it reaches a neighboring piece.
   const alreadyPlaced = placedAt(point, false);
@@ -453,7 +473,10 @@ function place(point, input) {
   path.classList.add("placed", "just-placed");
   path.addEventListener("animationend", () => path.classList.remove("just-placed"), { once: true });
   currentId = nextId();
-  if (zoomed && (!currentId || !inView(stateAnchor(currentId)))) setZoom(false);
+  if (!currentId || (assistedView && !inView(stateAnchor(currentId)))) {
+    navigation.fit();
+    assistedView = false;
+  }
   renderPiece();
   updateProgress();
   saveGame();
@@ -520,7 +543,6 @@ function endDrag(event, cancelled = false) {
 holder.addEventListener("pointerdown", event => {
   const button = event.target.closest(".piece");
   if (!button || event.button !== 0 || !event.isPrimary || drag) return;
-  if (pickingZoom) setZoom(false);
   suppressPointerClick = false;
   drag = {
     id: button.dataset.id,
@@ -561,7 +583,7 @@ holder.addEventListener("click", event => {
 
 board.addEventListener("click", event => tryBoardPoint(screenPoint(event), "tap"));
 board.addEventListener("pointermove", event => {
-  if (!drag && event.pointerType === "mouse") hoverName(placedAt(screenPoint(event)));
+  if (!drag && !navigation.panning && event.pointerType === "mouse") hoverName(placedAt(screenPoint(event)));
 });
 board.addEventListener("pointerleave", () => hoverName(null));
 board.addEventListener("keydown", event => {
@@ -573,13 +595,17 @@ board.addEventListener("keydown", event => {
   } else if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     tryBoardPoint(cursor, "keyboard");
-  } else if (event.key === "Escape") {
-    if (pickingZoom) {
-      setZoom(false);
-      announce(initialMessage);
-    } else if (currentId) {
-      holder.querySelector(".piece").focus();
-    }
+  } else if (event.key === "Escape" && currentId) {
+    holder.querySelector(".piece").focus();
+  } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+    const key = event.key.toLowerCase();
+    const panKeys = { w: [0, -.2], a: [-.2, 0], s: [0, .2], d: [.2, 0] };
+    if (key === "+" || key === "=") navigation.zoom(1.6, cursor);
+    else if (key === "-" || key === "_") navigation.zoom(1 / 1.6, cursor);
+    else if (key === "0") navigation.fit(true);
+    else if (Object.hasOwn(panKeys, key)) navigation.pan(...panKeys[key]);
+    else return;
+    event.preventDefault();
   }
 });
 
@@ -587,19 +613,13 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && drag) endDrag({ pointerId: drag.pointerId }, true);
 });
 
-zoomButton.addEventListener("click", () => {
+zoomPreset.addEventListener("click", () => {
   clearHint();
   hoveredNameId = null;
-  if (!puzzle.closeup && !zoomed && !pickingZoom) {
-    pickingZoom = true;
-    board.classList.add("picking-zoom");
-    zoomButton.querySelector("span").textContent = "Cancel zoom";
-    announce("Choose a spot on the map to zoom in.");
-    return;
-  }
-  setZoom(!zoomed && !pickingZoom);
-  announce(zoomed ? "Close-up view. Switch back for the full map." : "Showing the full map of " + puzzle.title + ".");
+  if (puzzle.closeup) navigation.setView(puzzle.closeup, true);
 });
+
+layerSelector.addEventListener("change", showMapLayer);
 
 hintButton.addEventListener("click", () => {
   if (!currentId) return;
@@ -607,17 +627,17 @@ hintButton.addEventListener("click", () => {
   hoveredNameId = null;
   pinnedNameId = null;
   const point = stateAnchor(currentId);
-  if (pickingZoom) setZoom(false);
   const isSmallPiece = puzzle.phases[2].ids.includes(currentId);
   const [left, top, right, bottom] = puzzle.piecesById.get(currentId).bounds;
-  const fullScale = (board.getScreenCTM()?.a || 1) * activeView()[2] / puzzle.fullView[2];
-  const shortSide = Math.min(right - left, bottom - top) * fullScale;
-  if (!puzzle.closeup && (isSmallPiece || shortSide < 9)) {
-    setZoom(true, point, Math.max(2.8, 28 / shortSide));
-  } else if (isSmallPiece && puzzle.closeup && inView(point, puzzle.closeup)) {
-    setZoom(true);
-  } else if (!inView(point)) {
-    setZoom(false);
+  const scale = board.getScreenCTM()?.a || 1;
+  const shortSide = Math.min(right - left, bottom - top) * scale;
+  const needsCloseup = isSmallPiece && !navigation.zoomed;
+  if (needsCloseup && puzzle.closeup && inView(point, puzzle.closeup)) {
+    assistedView = navigation.setView(puzzle.closeup);
+  } else if (!inView(point) || needsCloseup || shortSide < 9) {
+    const view = activeView();
+    const fullScale = Math.min(view[2] / puzzle.fullView[2], view[3] / puzzle.fullView[3]);
+    assistedView = navigation.focus(point, Math.max(2.8, 28 / (shortSide * fullScale)));
   }
   hintPoint = point;
   hintMarker.removeAttribute("hidden");
@@ -637,7 +657,7 @@ namesButton.addEventListener("click", () => {
     button.addEventListener("click", () => {
       namesDialog.close();
       const point = stateAnchor(id);
-      if (!inView(point)) setZoom(false);
+      if (!inView(point)) navigation.fit(true);
       cursor = point;
       updateMarkers();
       showPlacedName(id);
@@ -661,7 +681,8 @@ function restart() {
   order = newOrder();
   currentId = nextId();
   for (const path of geometry.values()) path.classList.remove("placed", "just-placed");
-  setZoom(false);
+  assistedView = false;
+  navigation.fit();
   renderPiece();
   updateProgress();
   saveGame();
@@ -698,6 +719,8 @@ function renderPuzzle(code, nextPuzzle) {
   document.body.classList.toggle("portrait-map", puzzle.fullView[3] > puzzle.fullView[2] * 1.07);
   ({ placed, order } = loadGame());
   currentId = nextId();
+  cursor = null;
+  assistedView = false;
   lastPlacedId = [...placed].at(-1) ?? null;
   pinnedNameId = null;
   hoveredNameId = null;
@@ -710,6 +733,8 @@ function renderPuzzle(code, nextPuzzle) {
   byId("board-title").textContent = puzzle.boardTitle;
   board.setAttribute("aria-label", "Borderless " + puzzle.title + " puzzle board");
   byId("insets").toggleAttribute("hidden", !puzzle.insets);
+  zoomPreset.hidden = !puzzle.closeup;
+  zoomPreset.querySelector("span").textContent = puzzle.closeupTitle ?? "";
   byId("progress-label").textContent = capitalPlural + " placed";
   byId("total-count").textContent = " / " + total;
   meter.max = total;
@@ -728,10 +753,11 @@ function renderPuzzle(code, nextPuzzle) {
   if (puzzle.sourceDownload) sourceDownload.href = puzzle.sourceDownload;
 
   buildBoard();
-  setZoom(false);
+  navigation.configure(puzzle.fullView);
   renderPiece();
   updateProgress();
   saveGame();
+  showMapLayer();
   announce(currentId ? initialMessage : "All " + total + " " + puzzle.plural + " are in place.");
 }
 

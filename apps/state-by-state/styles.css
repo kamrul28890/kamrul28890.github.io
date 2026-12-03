@@ -171,7 +171,7 @@ progress::-moz-progress-bar { background: #22755d; border-radius: 1rem; }
 .game-sidebar { grid-column: 2; display: grid; gap: .85rem; min-width: 0; }
 .country-card { display: grid; gap: .48rem; padding: .85rem .9rem; }
 .country-card label { font: 750 1.06rem Bricolage, system-ui, sans-serif; }
-.country-card select {
+.country-card select, .map-layer {
   appearance: none;
   width: 100%;
   min-width: 0;
@@ -184,6 +184,7 @@ progress::-moz-progress-bar { background: #22755d; border-radius: 1rem; }
   font: 660 .92rem "DM Sans", system-ui, sans-serif;
   cursor: pointer;
 }
+.map-layer { width: auto; min-height: 37px; padding-block: .42rem; }
 .country-card .button { min-height: 40px; }
 .country-card p { font-size: .87rem; color: var(--muted); line-height: 1.4; }
 .board-header, .board-footer, .tray-header {
@@ -217,6 +218,36 @@ h2 { font-size: 1.19rem; font-weight: 750; letter-spacing: -.025em; }
   border: 1px solid #e1e8da;
   border-radius: .73rem;
 }
+.map-tools {
+  position: absolute;
+  z-index: 1;
+  inset: .55rem .55rem auto;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: .5rem;
+  pointer-events: none;
+}
+.map-tool-group {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #cbd9ce;
+  border-radius: .66rem;
+  background: var(--paper);
+  box-shadow: 0 2px 6px #163a2810;
+  pointer-events: auto;
+}
+.map-tool-group .button {
+  width: 37px;
+  min-width: 37px;
+  min-height: 37px;
+  border: 0;
+  border-radius: 0;
+}
+.map-tool-group .button + .button { border-left: 1px solid #e0e8dc; }
+.map-tool-group .button:focus-visible { outline-offset: -4px; }
+.map-preset { min-height: 39px; pointer-events: auto; }
+.map-preset .icon { width: 16px; height: 16px; }
 .map {
   display: block;
   width: 100%;
@@ -225,7 +256,7 @@ h2 { font-size: 1.19rem; font-weight: 750; letter-spacing: -.025em; }
   padding: 12px 22px;
   outline-offset: -4px !important;
   user-select: none;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .map path { vector-effect: non-scaling-stroke; }
 .compass {
@@ -253,7 +284,10 @@ h2 { font-size: 1.19rem; font-weight: 750; letter-spacing: -.025em; }
 }
 .slot { fill: transparent; fill-rule: evenodd; pointer-events: none; }
 .map.can-place { cursor: crosshair; }
-.map.picking-zoom { cursor: zoom-in; }
+.map.is-zoomed { cursor: grab; }
+.map.is-panning { cursor: grabbing; }
+#satellite-texture { pointer-events: none; }
+.map.satellite-on .slot.placed { fill-opacity: .76; }
 .slot.placed { fill: #45977e; }
 .slot.just-placed { animation: settle 340ms ease-out; }
 .map-labels, .map-callout { pointer-events: none; }
@@ -506,9 +540,13 @@ dialog li + li { margin-top: .48rem; }
   .board-header .board-actions { gap: .25rem; }
   .board-actions .icon { display: none; }
   .zoom-button { padding-inline: .45rem; min-height: 40px; }
-  .map-frame { aspect-ratio: 1.6; margin-inline: .5rem; }
-  .portrait-map .map-frame { aspect-ratio: 1.18; }
-  .map { padding: 4px; }
+  .map-frame { margin-inline: .5rem; }
+  .map-tools { position: static; padding: .4rem .4rem 0; }
+  .map-tool-group .button { width: 42px; min-width: 42px; min-height: 42px; }
+  .map-preset { min-height: 44px; padding-inline: .55rem; }
+  .map-layer { min-height: 40px; }
+  .map { height: auto; aspect-ratio: 1.6; padding: 4px; }
+  .portrait-map .map { aspect-ratio: 1.18; }
   .board-footer { padding: .45rem .65rem; min-height: 57px; }
   .hint-button { min-width: 65px; padding-inline: .46rem; }
   .current-card { display: grid; grid-template-columns: minmax(100px, .75fr) minmax(0, 1fr); align-items: center; padding: .45rem; gap: .42rem; }
