@@ -38,10 +38,15 @@ const preview = byId("drag-preview");
 const dragSvg = byId("drag-svg");
 const dragShape = byId("drag-shape");
 const dragName = byId("drag-name");
+const countrySelect = byId("country");
+const countryStatus = byId("country-status");
+const playButton = byId("play-country");
 const initialMessage = "Drag your piece onto the map or tap its location.";
 
 let cursor;
 let zoomed = false;
+let customZoom = null;
+let pickingZoom = false;
 let drag = null;
 let suppressPointerClick = false;
 let hintPoint = null;
@@ -56,6 +61,8 @@ let lastPlacedId;
 let pinnedNameId = null;
 let hoveredNameId = null;
 let inlineNames = new Set();
+let mapRequest = 0;
+let loadingCode = null;
 
 function shuffled(ids) {
   const result = [...ids];
@@ -86,13 +93,14 @@ function loadGame() {
   const saved = readSave(puzzle.storageKey);
   const legacy = saved || !puzzle.legacyStorageKey ? null : readSave(puzzle.legacyStorageKey);
   const knownOrder = new Set(knownIds(saved?.order));
-  return {
-    placed: new Set(knownIds((saved ?? legacy)?.placed)),
-    order: puzzle.phases.flatMap(({ ids }) => [
+  const priorPlacements = new Set(knownIds((saved ?? legacy)?.placed));
+  const savedOrder = knownOrder.size
+    ? puzzle.phases.flatMap(({ ids }) => [
       ...[...knownOrder].filter(id => ids.includes(id)),
       ...shuffled(ids.filter(id => !knownOrder.has(id))),
-    ]),
-  };
+    ])
+    : newOrder();
+  return { placed: priorPlacements, order: savedOrder };
 }
 
 function saveGame() {
@@ -203,13 +211,13 @@ function updateProgress() {
     const badge = document.createElement("span");
     badge.className = "phase-number";
     badge.setAttribute("aria-hidden", "true");
-    badge.append(finished === total ? icon("check") : String(index + 1));
+    badge.append(total > 0 && finished === total ? icon("check") : String(index + 1));
     const title = document.createElement("span");
     title.className = "phase-title";
     title.textContent = phase.title;
     const detail = document.createElement("span");
     detail.className = "phase-count";
-    detail.textContent = finished === total ? "Done" : finished + "/" + total;
+    detail.textContent = total === 0 ? "No pieces" : finished === total ? "Done" : finished + "/" + total;
     row.append(badge, title, detail);
     return row;
   });
@@ -228,7 +236,7 @@ function clearHint() {
 }
 
 function activeView() {
-  return zoomed ? puzzle.closeup : puzzle.fullView;
+  return zoomed ? customZoom ?? puzzle.closeup : puzzle.fullView;
 }
 
 function inView(point, view = activeView()) {
@@ -249,8 +257,21 @@ function updateMarkers() {
   }
 }
 
-function setZoom(value) {
+function setZoom(value, point, magnification = 2.8) {
+  pickingZoom = false;
+  board.classList.remove("picking-zoom");
   zoomed = value;
+  customZoom = null;
+  if (value && !puzzle.closeup) {
+    const [left, top, width, height] = puzzle.fullView;
+    const zoomWidth = width / magnification;
+    const zoomHeight = height / magnification;
+    customZoom = [
+      Math.max(left, Math.min(left + width - zoomWidth, point.x - zoomWidth / 2)),
+      Math.max(top, Math.min(top + height - zoomHeight, point.y - zoomHeight / 2)),
+      zoomWidth, zoomHeight,
+    ];
+  }
   const view = activeView();
   board.setAttribute("viewBox", view.join(" "));
   for (const [index, attr] of ["x", "y", "width", "height"].entries()) {
@@ -391,6 +412,13 @@ function showPlacedName(id) {
 }
 
 function tryBoardPoint(point, input) {
+  if (pickingZoom) {
+    if (point) {
+      setZoom(true, point);
+      announce("Close-up view. Switch back for the full map.");
+    }
+    return;
+  }
   // A click inside an already placed piece inspects it. The drag gesture
   // always follows the snap region, even when it reaches a neighboring piece.
   const alreadyPlaced = placedAt(point, false);
@@ -492,6 +520,7 @@ function endDrag(event, cancelled = false) {
 holder.addEventListener("pointerdown", event => {
   const button = event.target.closest(".piece");
   if (!button || event.button !== 0 || !event.isPrimary || drag) return;
+  if (pickingZoom) setZoom(false);
   suppressPointerClick = false;
   drag = {
     id: button.dataset.id,
@@ -544,8 +573,13 @@ board.addEventListener("keydown", event => {
   } else if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     tryBoardPoint(cursor, "keyboard");
-  } else if (event.key === "Escape" && currentId) {
-    holder.querySelector(".piece").focus();
+  } else if (event.key === "Escape") {
+    if (pickingZoom) {
+      setZoom(false);
+      announce(initialMessage);
+    } else if (currentId) {
+      holder.querySelector(".piece").focus();
+    }
   }
 });
 
@@ -556,7 +590,14 @@ document.addEventListener("keydown", event => {
 zoomButton.addEventListener("click", () => {
   clearHint();
   hoveredNameId = null;
-  setZoom(!zoomed);
+  if (!puzzle.closeup && !zoomed && !pickingZoom) {
+    pickingZoom = true;
+    board.classList.add("picking-zoom");
+    zoomButton.querySelector("span").textContent = "Cancel zoom";
+    announce("Choose a spot on the map to zoom in.");
+    return;
+  }
+  setZoom(!zoomed && !pickingZoom);
   announce(zoomed ? "Close-up view. Switch back for the full map." : "Showing the full map of " + puzzle.title + ".");
 });
 
@@ -566,8 +607,18 @@ hintButton.addEventListener("click", () => {
   hoveredNameId = null;
   pinnedNameId = null;
   const point = stateAnchor(currentId);
-  if (puzzle.phases[2].ids.includes(currentId) && inView(point, puzzle.closeup)) setZoom(true);
-  else if (!inView(point)) setZoom(false);
+  if (pickingZoom) setZoom(false);
+  const isSmallPiece = puzzle.phases[2].ids.includes(currentId);
+  const [left, top, right, bottom] = puzzle.piecesById.get(currentId).bounds;
+  const fullScale = (board.getScreenCTM()?.a || 1) * activeView()[2] / puzzle.fullView[2];
+  const shortSide = Math.min(right - left, bottom - top) * fullScale;
+  if (!puzzle.closeup && (isSmallPiece || shortSide < 9)) {
+    setZoom(true, point, Math.max(2.8, 28 / shortSide));
+  } else if (isSmallPiece && puzzle.closeup && inView(point, puzzle.closeup)) {
+    setZoom(true);
+  } else if (!inView(point)) {
+    setZoom(false);
+  }
   hintPoint = point;
   hintMarker.removeAttribute("hidden");
   updateMarkers();
@@ -632,30 +683,25 @@ winDialog.addEventListener("close", () => {
 });
 
 function selectedMap() {
-  return location.hash === "#bangladesh" ? "bangladesh" : "united-states";
+  const code = location.hash.slice(1).toLowerCase();
+  return Object.hasOwn(worldCatalog, code) ? code : "united-states";
 }
 
-function openMap() {
-  const code = selectedMap();
-  if (code === mapCode) return;
-
+function renderPuzzle(code, nextPuzzle) {
   if (drag) endDrag({ pointerId: drag.pointerId }, true);
   clearTimeout(winTimer);
   clearHint();
   document.querySelector("dialog[open]")?.close();
   mapCode = code;
-  puzzle = puzzleMaps[code];
+  puzzle = nextPuzzle;
   document.body.dataset.map = code;
+  document.body.classList.toggle("portrait-map", puzzle.fullView[3] > puzzle.fullView[2] * 1.07);
   ({ placed, order } = loadGame());
   currentId = nextId();
   lastPlacedId = [...placed].at(-1) ?? null;
   pinnedNameId = null;
   hoveredNameId = null;
 
-  for (const link of document.querySelectorAll(".map-picker a")) {
-    if (link.hash === "#" + code) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
   const total = puzzle.pieces.length;
   const capitalPlural = puzzle.plural[0].toUpperCase() + puzzle.plural.slice(1);
   document.title = "State by State — " + puzzle.title + " Map Puzzle";
@@ -674,6 +720,12 @@ function openMap() {
   byId("win-description").textContent = "You completed the " + puzzle.title + " map.";
   byId("map-source").href = puzzle.sourceUrl;
   byId("map-source").textContent = "Map data by " + puzzle.sourceName;
+  const sourceDetail = byId("source-detail");
+  const sourceDownload = byId("source-download");
+  sourceDetail.textContent = puzzle.sourceDetail ?? "";
+  sourceDetail.hidden = !puzzle.sourceDetail;
+  sourceDownload.hidden = !puzzle.sourceDownload;
+  if (puzzle.sourceDownload) sourceDownload.href = puzzle.sourceDownload;
 
   buildBoard();
   setZoom(false);
@@ -683,7 +735,61 @@ function openMap() {
   announce(currentId ? initialMessage : "All " + total + " " + puzzle.plural + " are in place.");
 }
 
+function updateCountryMenu(error) {
+  const code = countrySelect.value;
+  const entry = worldCatalog[code];
+  const loading = code === loadingCode;
+  playButton.disabled = Boolean(loading || entry.unavailable);
+  playButton.querySelector("span").textContent = loading ? "Loading…" : "Play";
+  const summary = code !== mapCode && entry.size
+    ? entry.size + " " + (entry.plural ?? puzzleMaps[code].plural) + " to place."
+    : "";
+  countryStatus.textContent = error ?? entry.unavailable ?? summary;
+  countryStatus.hidden = !countryStatus.textContent;
+}
+
+async function openMap() {
+  const code = selectedMap();
+  const request = ++mapRequest;
+  countrySelect.value = code;
+  loadingCode = null;
+  if (code === mapCode || worldCatalog[code].unavailable) {
+    updateCountryMenu();
+    return;
+  }
+  loadingCode = code;
+  updateCountryMenu();
+  try {
+    const nextPuzzle = await loadPuzzleMap(code);
+    if (request !== mapRequest) return;
+    renderPuzzle(code, nextPuzzle);
+    loadingCode = null;
+    updateCountryMenu();
+  } catch {
+    if (request !== mapRequest) return;
+    loadingCode = null;
+    updateCountryMenu(countrySelect.value === code ? "The map couldn’t load. Press Play to try again." : undefined);
+  }
+}
+
+const countries = Object.keys(worldCatalog).map(code => ({ code, name: countryName(code) }));
+countries.sort((a, b) => a.name.localeCompare(b.name, "en"));
+countrySelect.replaceChildren(...countries.map(({ code, name }) => new Option(name, code)));
+countrySelect.addEventListener("change", () => updateCountryMenu());
+byId("country-picker").addEventListener("submit", event => {
+  event.preventDefault();
+  const code = countrySelect.value;
+  if (worldCatalog[code].unavailable || code === loadingCode) return;
+  if (code === selectedMap()) {
+    if (code === mapCode) (holder.querySelector(".piece") ?? board).focus();
+    else openMap();
+  } else {
+    location.hash = code;
+  }
+});
+
 window.addEventListener("hashchange", openMap);
+renderPuzzle("united-states", puzzleMaps["united-states"]);
 openMap();
 new ResizeObserver(refreshMapOverlays).observe(board);
 document.fonts.ready.then(refreshMapOverlays);

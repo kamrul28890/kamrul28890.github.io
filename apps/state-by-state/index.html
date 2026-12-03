@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8f2">
-  <meta name="description" content="Fit all 50 U.S. states or all 64 Bangladesh districts onto a borderless map, one piece at a time.">
+  <meta name="description" content="Choose a country and fit its regions onto a borderless map, one piece at a time.">
   <title>State by State — U.S. Map Puzzle</title>
   <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
   <link rel="stylesheet" href="styles.css">
   <script src="assets/states.js" defer></script>
   <script src="assets/bangladesh.js" defer></script>
+  <script src="assets/world/catalog.js" defer></script>
   <script src="maps.js" defer></script>
   <script src="game.js" defer></script>
 </head>
@@ -26,15 +27,12 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor" stroke-linejoin="round"/></symbol>
   </svg>
 
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><img src="assets/mark.svg" alt="" width="39" height="39"><span>State by State</span></div>
-      <nav class="map-picker" aria-label="Choose puzzle map">
-        <a href="#united-states" aria-current="page">United States</a>
-        <a href="#bangladesh">Bangladesh</a>
-      </nav>
       <div class="header-actions">
         <button id="help" type="button" class="button button-plain"><svg class="icon"><use href="#i-help"/></svg>How to play</button>
         <button id="restart" type="button" class="button button-border"><svg class="icon"><use href="#i-reset"/></svg>Reset</button>
@@ -98,22 +96,34 @@
         </footer>
       </section>
 
-      <section class="current-card panel" aria-labelledby="tray-title">
-        <header class="tray-header">
-          <div class="tray-icon"><svg class="icon"><use href="#i-pieces"/></svg></div>
-          <div><h2 id="tray-title">Current piece</h2><p id="remaining-count">50 left to place</p></div>
-        </header>
-        <div class="piece-holder" id="pieces"></div>
-      </section>
-      <aside class="phase-card panel" aria-labelledby="phases-title">
-        <h2 id="phases-title">Puzzle phases</h2>
-        <ol id="phases" class="phase-list"></ol>
-      </aside>
+      <div class="game-sidebar">
+        <form class="country-card panel" id="country-picker">
+          <label for="country">Country</label>
+          <select id="country" aria-describedby="country-status"></select>
+          <button type="submit" id="play-country" class="button button-primary"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>Play</span></button>
+          <p id="country-status" role="status" hidden></p>
+        </form>
+        <section class="current-card panel" aria-labelledby="tray-title">
+          <header class="tray-header">
+            <div class="tray-icon"><svg class="icon"><use href="#i-pieces"/></svg></div>
+            <div><h2 id="tray-title">Current piece</h2><p id="remaining-count">50 left to place</p></div>
+          </header>
+          <div class="piece-holder" id="pieces"></div>
+        </section>
+        <aside class="phase-card panel" aria-labelledby="phases-title">
+          <h2 id="phases-title">Puzzle phases</h2>
+          <ol id="phases" class="phase-list"></ol>
+        </aside>
+      </div>
     </div>
 
     <footer class="page-footer">
       <p>Go at your own pace. Your progress saves on this browser.</p>
-      <a id="map-source" href="https://github.com/topojson/us-atlas">Map data by U.S. Atlas</a>
+      <div class="map-credit">
+        <a id="map-source" href="https://github.com/topojson/us-atlas">Map data by U.S. Atlas</a>
+        <small id="source-detail" hidden></small>
+        <a id="source-download" hidden>Original boundaries</a>
+      </div>
     </footer>
   </main>
 
@@ -124,7 +134,7 @@
       <button class="button icon-button dialog-close" value="close" aria-label="Close instructions"><svg class="icon"><use href="#i-close"/></svg></button>
       <div class="dialog-mark"><svg class="icon"><use href="#i-help"/></svg></div>
       <h2 id="help-title">How to play</h2>
-      <p>Find each piece on a map without internal borders. Its name appears when it fits, and the next piece unlocks. You can retry any missed drop.</p>
+      <p>Choose a country and press Play. Find each piece on a map without internal borders. Its name appears when it fits, and the next piece unlocks.</p>
       <ul>
         <li><strong>Mouse or touch.</strong> Drag the piece near its position to snap it into place, or click or tap its location on the map.</li>
         <li><strong>Keyboard.</strong> Press Enter on the piece to focus the map. Use the arrow keys to move the cursor, hold Shift for smaller steps, and press Enter or Space to place it.</li>

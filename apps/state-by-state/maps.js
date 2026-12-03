@@ -61,3 +61,46 @@ const puzzleMaps = {
     smallest: ["narayanganj", "jhalokathi", "meherpur", "narail", "feni", "munshiganj", "joypurhat", "magura", "rajbari", "madaripur"],
   }),
 };
+
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const pendingMaps = new Map();
+
+function countryName(code) {
+  const entry = worldCatalog[code];
+  return entry.name ?? regionNames.of(entry.iso);
+}
+
+function loadPuzzleMap(code) {
+  if (puzzleMaps[code]) return Promise.resolve(puzzleMaps[code]);
+  if (pendingMaps.has(code)) return pendingMaps.get(code);
+
+  const load = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "assets/world/" + code + ".js";
+    script.onload = () => {
+      script.remove();
+      const data = worldPuzzles[code];
+      if (!data) {
+        reject(new Error("Missing country map"));
+        return;
+      }
+      const title = countryName(code);
+      const config = puzzleMap({
+        ...data,
+        title,
+        boardTitle: title + " puzzle map",
+        zoomTitle: "Zoom map",
+        storageKey: "state-by-state:world:" + code + ":v1",
+      });
+      puzzleMaps[code] = config;
+      resolve(config);
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("Country map could not be loaded"));
+    };
+    document.head.append(script);
+  }).finally(() => pendingMaps.delete(code));
+  pendingMaps.set(code, load);
+  return load;
+}
